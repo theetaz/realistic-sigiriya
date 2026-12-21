@@ -1,11 +1,13 @@
 {
   "name": "sigiriya-form-study",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node check.mjs && node walk-check.mjs"
+    "build:web": "node build.mjs --web",
+    "test:web": "node web-check.mjs",
+    "test": "node check.mjs && node walk-check.mjs && node play-check.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

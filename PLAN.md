@@ -1,8 +1,18 @@
 # Sigiriya · Explore Lion Rock
 
-Open [Sigiriya.html](./Sigiriya.html) in a browser with WebGL 2. You start [on the causeway](./renders/Explore.png), looking east through the water gardens towards Lion Rock. The game works offline. The code, textures, landscape, [map](./renders/Map.png) and sounds are inside this single file.
+[Play in your browser](https://realistic-sigiriya.theekshana2.workers.dev/) or open [Sigiriya.html](./Sigiriya.html) offline. Both versions use WebGL 2. A first visit starts [on the causeway](./renders/Explore.png), looking east through the water gardens towards Lion Rock. The offline file includes the code, textures, landscape, [map](./renders/Map.png) and sounds.
 
 [Watch the gardens · 40 seconds](./WaterGardens.mp4) · [Walk to the summit · 2 min 18 s](./Walkthrough.mp4) · [Start at the outer gate](./Sigiriya.html#walk-gate) · [Static 3D model](./Sigiriya.glb)
+
+## Phase 09 · Playing on the web
+
+Start at the [western gate](https://realistic-sigiriya.theekshana2.workers.dev/#walk-gate), [shallows](https://realistic-sigiriya.theekshana2.workers.dev/#walk-shallows), [frescoes](https://realistic-sigiriya.theekshana2.workers.dev/#walk-paintings) or [Lion Gate](https://realistic-sigiriya.theekshana2.workers.dev/#walk-lion). Each link opens that view even if you have a walk in progress. Switch between English and Sinhala from the loading screen or during play.
+
+**Resume a walk.** After moving or travelling on the map, use the [main link](https://realistic-sigiriya.theekshana2.workers.dev/) to return to the last safe position, view direction and time of day. The game keeps these in this browser when local storage is available. The downloaded copy has separate storage. Press **H** or tap **?** and turn off **Remember my place** to clear the saved walk. **Return to start** takes you to the last map stop you chose.
+
+**Graphics quality.** The same panel offers three settings. **Auto** starts at full resolution. Two slow seconds of continuous movement reduce the 3D resolution one step, first to 86% and then to 72% of each dimension. Seven smooth seconds bring it back up one step. Standing still leaves it alone. Choose **Full detail** to keep full resolution, or **Performance mode** to keep 72%. Text, controls, walking speed and collision surfaces stay the same.
+
+**Loading.** The web version starts with 33 texture maps. Small touch screens and browsers that request reduced data use that set throughout. On larger displays the game replaces 29 maps with sharper versions in the background where the graphics hardware permits. A failed upgrade leaves the smaller texture in place. The progress bar covers the work needed for the first playable frame, including building the terrain and lighting the scene.
 
 ## Phase 08 · Living Water Gardens
 
@@ -26,7 +36,7 @@ All 21 stops are optional. The new animals, changing water and sound run in the 
 
 Press **M** and choose **17 · Reservoir view** (වැව් දසුන). Walk along the parapet and look over the water. Hold **C** to inspect the inlet. Turn back towards the distant lake, then release the movement keys. The old water surface extended under the hills. At this distance the renderer sometimes chose water and sometimes soil for the very same patch. Water and ground now meet along a shared edge. The trees keep their soft edges as the player comes to a stop.
 
-If walking feels slow, press **H** or tap **?** and turn on **Performance mode** (සුමට චලනය). It draws the 3D view at 72% of its normal width and height. Small details can look softer. Controls, walking speed and collision surfaces stay the same. Near the water, a stationary view targets up to 30 frames per second in this mode. Full resolution is the default. The game remembers your choice when local storage is available. Starting and stopping a walk leaves the resolution unchanged.
+If walking feels slow, press **H** or tap **?** and choose **Performance mode** (සුමට චලනය). It draws the 3D view at 72% of its normal width and height. Small details can look softer. Near the water, a stationary view targets up to 30 frames per second in this mode. The game remembers your choice when local storage is available.
 
 Choose **18 · Behind the lion** (සිංහ රුව පිටුපස). From the upper stair, follow the carved locks from the crown past the ears and onto the shoulders. Look down at the arch where the stair emerges between the brick walls. Press **L** to compare the masonry. Use **9 · Lion Gate** to see the face from the court. Compare the [previous](./07-gallery/renders/LionGate.png) and [current](./renders/LionGate.png) views. The [mane and rear arch](./study/mane.mjs) are a proposal for the lost figure. The facial features, forepaws and stair route retain their previous design.
 
@@ -106,11 +116,11 @@ Two more starts are available in the game. Choose [1 · Western gate](./Sigiriya
 | Sound | Speaker button, initially muted | Speaker button |
 | Focus on details | Hold C or the right mouse button | Use Orbit and pinch to inspect |
 | Hide the controls | G, then G or Esc to restore | Controls stay visible |
-| Performance mode | H, then Performance mode | Question mark, then Performance mode |
+| Graphics and saved walk | H, then choose a quality setting or Remember my place | Question mark, then the same controls |
 | Controls and full screen | H, then Full screen where available | Question mark, then Full screen |
 | Switch to orbit and come back | O | Orbit, then Walk |
 
-The [guide](./study/trail.mjs) shows the bearing and approximate distance along the main ascent, or back to the western gate from the summit. Off the route it gives a bearing to the nearest part of the path. You still choose how to reach it around a pond, terrace or wall. Switching to orbit preserves the player's position. Selecting a landmark moves the player and changes the return point. Reloading starts a new visit.
+The [guide](./study/trail.mjs) shows the bearing and approximate distance along the main ascent, or back to the western gate from the summit. Off the route it gives a bearing to the nearest part of the path. You still choose how to reach it around a pond, terrace or wall. Switching to orbit preserves the player's position. Selecting a landmark moves the player and changes the return point. Open the main link to resume, or use a location link to start at a specific landmark.
 
 ### How movement works
 
@@ -304,24 +314,28 @@ Useful references include [Three.js Water](https://threejs.org/docs/pages/Water.
 
 Use [Three.js WebGLRenderer](https://threejs.org/docs/pages/WebGLRenderer.html) on WebGL 2. Some striking [recent environment work](https://www.reddit.com/r/threejs/comments/1yn0isr/improvements_with_mud_sliding_and_horse_riding/) uses WebGPU. The useful lesson is to compare composition, models, lighting and surface work in separate passes. Demo frame rates do not transfer between scenes or devices.
 
-The landscape uses instancing, batched masonry, shared maps and cached shadows. The [lighting code](./study/garden-light.mjs) reuses the directional shadow samples for three scales of detail. Solid walls draw before cutout leaves so hidden foliage can be discarded early. Beyond 74 m the tree shader skips the wind calculation. Compact devices use smaller maps, lighter tree shapes and lower-resolution reflections. During loading, the compact viewer decodes two large inputs at a time. The larger source images can be released after resampling. The [asset notes](./study/textures/SOURCES.md) describe the source files and their checksums.
+The landscape uses instancing, batched masonry, shared maps and cached shadows. The [lighting code](./study/garden-light.mjs) reuses the directional shadow samples for three scales of detail. Solid walls draw before cutout leaves so hidden foliage can be discarded early. Beyond 74 m the tree shader skips the wind calculation. Compact devices use smaller maps, lighter tree shapes and lower-resolution reflections. The compact viewer decodes up to three maps at a time. The web build resizes them in advance to reduce transfer and memory use. The [asset notes](./study/textures/SOURCES.md) describe the source files and their checksums.
 
 The [build step](./study/distance-bake.mjs) makes shorter index lists for the distant cliff, painted band and lion. They share the original vertices, lighting and textures. The [walking renderer](./study/distance.mjs) uses them only for distant colour passes. Near views, the orbit inspector, contact tests, shadows and the GLB keep the original geometry. The [most distant trees](./study/branches.mjs) retain a woody trunk and branches while using fewer leaf clusters.
 
 ### Where to take it next
 
-For Phase 09 I would begin with a walk on a physical phone. Check the first load, frame times, memory and heat during a full climb and descent. A survey and review by a site specialist would do the most to refine the paw profiles, western cliff and height of the painted band. A Sinhala language review would help with local place names and the tone of the captions.
+The next device check is a full climb and descent on physical phones. Measure the first load, frame times, memory and heat over the entire walk. A survey and review by a site specialist would do the most to refine the paw profiles, western cliff and height of the painted band. A Sinhala language review would help with local place names and the tone of the captions.
 
 ## Reproduce the study
 
-The study is self-contained and does not require a web server. The editable source and pinned dependencies are in [study](./study/). With Node.js 24 and npm, run the following from the project directory to regenerate the HTML and GLB and check the geometry, navigation and language keys.
+The editable source and pinned dependencies are in [study](./study/). Both builds use the [dusk render](./renders/Dusk.png) for the loading screen. With Node.js 24 and npm, run these commands from the project directory.
 
 ```sh
 cd study
 npm ci
 npm run build
 npm test
+npm run build:web
+npm run test:web
 ```
+
+The first build writes the offline HTML and the GLB to the root. The [web build](./study/web-build.mjs) writes only the browser game to `dist/`. It compresses the lighting and distant geometry together and gives each asset a content hash. [Cloudflare](./wrangler.jsonc) serves the site with [cache rules](./study/web-headers.txt) that revalidate the entry page and keep unchanged assets for a year. After a release the [deployment check](./study/web-check.mjs) compares the public files with that build and checks that missing assets return 404.
 
 Adjust the [rock](./study/landform.mjs), [terrace levels](./study/platforms.mjs), [architecture](./study/architecture.mjs), [cameras and outline measurements](./study/frames.mjs) or [viewer](./study/view.mjs) independently. The [build](./study/build.mjs) reads the local texture inputs, bakes the maps and sky visibility, embeds Three.js and the textures in the HTML, and exports the glTF binary. When the camera is stationary and wind and water are paused the viewer stops drawing. It reuses the shadow maps while the local coverage remains valid. Edit the [Sinhala strings](./study/sinhala.mjs) alongside the English copy in the [viewer template](./study/view.html) and [gallery captions](./study/gallery.mjs). The [language switch](./study/language.mjs) retains the original control nodes and substitutes text, hints and accessibility labels in place. The stills and videos were captured separately from the build.
 

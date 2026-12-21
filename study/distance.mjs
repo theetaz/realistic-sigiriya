@@ -8,8 +8,8 @@ export function distantStone(site,head,levels,onFoot){
     const fine=g.index;
     if(g.attributes.position.count!==vertices)throw Error('Mismatched cliff detail');
     if(!g.boundingBox)g.computeBoundingBox();
-    const raw=Uint8Array.from(atob(data),v=>v.charCodeAt(0));
-    const far=new BufferAttribute(new fine.array.constructor(raw.buffer),1);
+    const Index=fine.array.constructor;
+    const far=new BufferAttribute(new Index(data.buffer,data.byteOffset,data.byteLength/Index.BYTES_PER_ELEMENT),1);
     let start,count;
     const before=mesh.onBeforeRender,after=mesh.onAfterRender;
     mesh.onBeforeRender=function(renderer,scene,camera){

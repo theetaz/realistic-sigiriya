@@ -1,3 +1,4 @@
+import {walkMemory} from './play.mjs';
 import {tr} from './language.mjs';
 import {PerspectiveCamera} from 'three';
 import {Walker,clamp} from './walker.mjs';
@@ -104,7 +105,7 @@ function compass(){
   }};
 }
 
-export function explore(world,trail,motion,{draw,onMode,onSheet,chambers,orbitLabel,toss,canToss}){
+export function explore(world,trail,motion,{draw,onMode,onSheet,chambers,orbitLabel,toss,canToss,daylight}){
   const frame=$('stage'),canvas=$('scene'),walkUI=$('walkUI'),status=$('walkStatus');
   const actor=new Walker(world);
   const gallery=galleryView(trail,canvas,motion,draw,()=>sheet(null));
@@ -116,6 +117,21 @@ export function explore(world,trail,motion,{draw,onMode,onSheet,chambers,orbitLa
   const coarse=matchMedia('(pointer:coarse)');
   const chosen=places.findIndex(([slug])=>location.hash==='#walk-'+slug);
   let home=chosen<0?firstPlace:chosen;
+  let storage;
+  try{storage=localStorage}catch{}
+  const preference=$('remember');
+  const memory=walkMemory(storage,places,location.hash,()=>{preference.hidden=true});
+  const save=(settled=true)=>memory.remember(actor,home,daylight.get(),performance.now(),settled);
+  function reflectPreference(){
+    preference.setAttribute('aria-checked',String(memory.enabled));
+  }
+  preference.onclick=()=>{
+    memory.setEnabled(!memory.enabled);
+    if(memory.enabled)save();
+    reflectPreference();
+  };
+  reflectPreference();
+  window.addEventListener('pagehide',memory.flush);
   let active=false,open=null,enabled=true,raf=0,previous=0,looking=false;
   let dx=0,dy=0,stickId=null,drag=null,boost=false,zoom=0,sharp=false;
   let message=0,lastText='',moved=0,edgeTime=0,notice='';
@@ -184,6 +200,7 @@ export function explore(world,trail,motion,{draw,onMode,onSheet,chambers,orbitLa
   }
   function unlock(){if(locked())document.exitPointerLock()}
   function stop(){
+    memory.flush();
     stopStick();keys.clear();tapped.clear();actor.stop();drag=null;
     sharp=looking=false;
     if(zoom){zoom=0;resize()}
@@ -198,6 +215,12 @@ export function explore(world,trail,motion,{draw,onMode,onSheet,chambers,orbitLa
     seat.reset();showDirection();announce('');
   }
   reset();
+  const restored=memory.restore(actor);
+  if(restored){
+    home=restored.index;
+    daylight.set(restored.hour);
+    showDirection();
+  }
 
   function canvasLabel(){
     canvas.setAttribute('aria-label',tr(active?
@@ -246,7 +269,7 @@ export function explore(world,trail,motion,{draw,onMode,onSheet,chambers,orbitLa
     }
   }
   function relocate(index){
-    home=index;reset();sheet(null);
+    home=index;reset();save();sheet(null);
     draw(0,false);
   }
   function queue(){
@@ -254,10 +277,12 @@ export function explore(world,trail,motion,{draw,onMode,onSheet,chambers,orbitLa
   }
   // A brief press and release between two frames should still move once.
   const down=k=>keys.has(k)||tapped.has(k)?1:0;
+  let changed=false;
   function simulate(now){
     raf=0;
     if(!active||!enabled||open||document.hidden)return;
-    const dt=previous?min(.12,(now-previous)/1000):1/60;
+    const elapsed=previous?(now-previous)/1000:1/60;
+    const dt=min(.12,elapsed);
     previous=now;
     const turn=down('ArrowRight')-down('ArrowLeft'),rise=down('ArrowUp')-down('ArrowDown');
     if(turn||rise)actor.look(dt*turn*1.72,dt*rise*1.35);
@@ -277,6 +302,7 @@ export function explore(world,trail,motion,{draw,onMode,onSheet,chambers,orbitLa
     }
     if(!seat.engaged)actor.tick(dt,forward,right,sprint);
     sound.tick(actor);
+    if(turn||rise||looking||actor.distance>before||!actor.grounded)changed=true;
     moved+=actor.distance-before;
     if(moved>1.3||locked())frame.setAttribute('data-moving','');
     if((forward||right)&&actor.speed<.14&&['Deep water','Steep edge'].includes(actor.blocked)){
@@ -293,7 +319,11 @@ export function explore(world,trail,motion,{draw,onMode,onSheet,chambers,orbitLa
        actor.stride>.008||abs(actor.eyeBase-actor.y)>.0005||zoom!==focusTarget)queue();
     looking=false;
     if(!raf){previous=0;actor.stride=0;actor.eyeBase=actor.y}
-    draw(dt,!!raf);
+    if(changed&&actor.grounded){
+      save(!raf);
+      if(!raf)changed=false;
+    }
+    draw(dt,!!raf,elapsed);
   }
   function look(mx,my,touch){
     if(!mx&&!my)return;
@@ -454,7 +484,8 @@ export function explore(world,trail,motion,{draw,onMode,onSheet,chambers,orbitLa
   window.addEventListener('focus',resume);
   document.addEventListener('visibilitychange',()=>document.hidden?suspend():resume());
   return {
-    actor,pose,resize,switchMode,
+    actor,pose,resize,switchMode,save,
+    welcome(){if(restored)announce('Walk resumed',2600)},
     get observer(){
       const {x,y,z,speed}=actor;
       return {x,y,z,speed,crouched:seat.crouched};

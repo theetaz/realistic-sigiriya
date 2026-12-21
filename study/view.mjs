@@ -1,3 +1,5 @@
+import {adaptiveResolution} from './play.mjs';
+import {arrival,landscape} from './arrival.mjs';
 import {languages,tr} from './language.mjs';
 import {northWicks} from './architecture.mjs';
 import {guardian} from './guardian.mjs';
@@ -34,18 +36,23 @@ import {plantings} from './planting.mjs';
 import {leafyMaterial,woodland,nearbyTrees} from './trees.mjs';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {inspectionLens,setOrbitCentre} from './inspection.mjs';
-import {stoneLayers,mineralDetail} from './materials.mjs';
+import {unpack,stoneLayers,mineralDetail} from './materials.mjs';
 import {frames as calibration,views,routes} from './frames.mjs';
 import {formStudy,applyOcclusion} from './model.mjs';
 
 const $=id=>document.getElementById(id);
 const canvas=$('scene'), frame=$('stage');
-const language=languages();
+const language=languages(),opening=arrival();
+language.onChange(opening.paint);
 const frames=[calibration[1],calibration[0]];
 const orbitStart=['#orbit','#west','#gardens'].includes(location.hash);
 frame.toggleAttribute('data-walk',!orbitStart);
 async function boot() {
-  const compact=frame.hasAttribute('data-compact')||matchMedia('(pointer:coarse)').matches&&Math.min(innerWidth,innerHeight)<800;
+  const compact=frame.hasAttribute('data-compact')||navigator.connection?.saveData===true||
+    (matchMedia('(pointer:coarse)').matches&&Math.min(innerWidth,innerHeight)<900);
+  frame.dataset.profile=compact?'compact':'full';
+  const {light:baked,levels}=await landscape();
+  await opening.stage(7,'Shaping Lion Rock');
   const renderer=new WebGLRenderer({canvas,alpha:true,antialias:true});
   renderer.setClearColor(0,0);
   renderer.shadowMap.enabled=true;
@@ -53,10 +60,12 @@ async function boot() {
   renderer.shadowMap.autoUpdate=false;
   renderer.info.autoReset=true;
   const scene=new Scene(),camera=new PerspectiveCamera(28,1,0.65,7800);
+  // Begin decoding the heaviest textures while the rock is being built.
+  const textures=unpack(renderer,compact,opening.report);
   const study=formStudy();
   const inspection=inspectionLens(study);
-  const skyLight=Uint8Array.from(atob('~occlusion~'),v=>v.charCodeAt(0));
-  const cleanLight=Uint8Array.from(atob('~terrainShading~'),v=>v.charCodeAt(0));
+  const skyLight=baked.site;
+  const cleanLight=baked.terrain;
   const terrain=study.children.filter(o=>['rock','base'].includes(o.userData.layer));
   const baseColors=terrain.map(o=>o.geometry.attributes.color.array.slice());
   // Geometry is ordered for export. The talus follows the architectural
@@ -100,8 +109,10 @@ async function boot() {
   const edgeLight=new DirectionalLight(0xe1ecff,0.27);
   edgeLight.position.set(175,144,-254);
   scene.add(sky,sun,sun.target,edgeLight);
-  const {weather,maps}=await stoneLayers(study,renderer,scene,compact);
-  $('loading').querySelector('small').textContent=tr('Planting the gardens');
+  opening.report(12,'Loading stone and foliage');
+  const {maps,refine}=await textures;
+  const weather=stoneLayers(study,scene,maps);
+  await opening.stage(61,'Planting the gardens');
   weather(true);
   const foliage=leafyMaterial(maps.leaves);
   receiveGardenShadows(foliage);
@@ -110,7 +121,7 @@ async function boot() {
   const planted=roots.filter(p=>p.bed!==undefined);
   const beyond=valley(maps,foliage,compact,sun);
   const court=garden();
-  applyOcclusion(court,Uint8Array.from(atob('~courtShading~'),v=>v.charCodeAt(0)));
+  applyOcclusion(court,baked.court);
   court.add(lilies());
   for(const part of court.children){
     const key=part.userData.surface;
@@ -126,14 +137,15 @@ async function boot() {
   beyond.add(court.children.find(m=>m.userData.layer==='base'));
   const rooms=interiors(study,court,maps);
   applyOcclusion({children:rooms.rooms.flatMap(r=>r.unit.children)},
-    Uint8Array.from(atob('~roomAO~'),v=>v.charCodeAt(0)));
+    baked.rooms);
   for(const material of rooms.materials)receiveGardenShadows(material);
   const head=guardian(maps);
-  applyOcclusion({children:[head]},Uint8Array.from(atob('~guardianAO~'),v=>v.charCodeAt(0)));
+  applyOcclusion({children:[head]},baked.lion);
   receiveGardenShadows(head.material);
   scene.add(grove,beyond,court,rooms.group,head);
   // Capture full trunk transforms before the first visibility pass compacts
   // any plant buffers. Decorative leaves and lotus pads remain permeable.
+  await opening.stage(72,'Opening the paths');
   const world=groundIndex(study,court,beyond.children[0],[grove,beyond,court],rooms.solids);
   let roam;
   const marker=study.children[7],flatPool=marker.material,water=flatPool.clone();
@@ -154,6 +166,7 @@ async function boot() {
   wear(study,court,maps,lustre);
   wind(scene,optics.time,optics.footprints);
   const habitat=roots.concat(court.children.find(part=>part.gardenRoots).gardenRoots);
+  await opening.stage(82,'Filling the pools');
   const lower=gardenFloor(world,habitat).concat(wildFloor(world,beyond.canopyRoots),shore.plants);
   const lowLeaves=groundPlants(lower,optics.time,compact);
   receiveGardenShadows(lowLeaves.children[0].material);
@@ -230,7 +243,7 @@ async function boot() {
   lionDepth.renderOrder=-2;
   head.add(lionDepth);
   const groupFaces=stretches([...study.children,...court.children,...beyond.children,head]);
-  distantStone(study,head,JSON.parse($('distant').textContent),()=>roam?.active);
+  distantStone(study,head,levels,()=>roam?.active);
   let nearTrees=0;
   scene.onBeforeRender=(renderer,scene,eye,target)=>{
     updateLight(renderer,scene,eye,target);
@@ -488,24 +501,42 @@ async function boot() {
     light();
     if(!skip)render();
   }
-  // Only an explicit choice changes the resolution. Never change sampling
-  // density as a step begins or ends. Keep the HUD and camera lens untouched.
-  const performanceSwitch=$('renderQuality'),preference='sigiriya.performance';
-  let lighter=false;
-  try{lighter=localStorage.getItem(preference)==='on'}catch{}
-  performanceSwitch.setAttribute('aria-checked',String(lighter));
-  performanceSwitch.onclick=()=>{
-    lighter=!lighter;
-    performanceSwitch.setAttribute('aria-checked',String(lighter));
-    try{localStorage.setItem(preference,lighter?'on':'off')}catch{}
+  const preference='sigiriya.performance',adaptive=adaptiveResolution();
+  const modes=[...document.querySelectorAll('#quality button')];
+  let quality='auto';
+  try{
+    const stored=localStorage.getItem(preference);
+    if(stored==='on'||stored==='off')quality=stored;
+  }catch{}
+  let lighter=quality==='on';
+  function qualityLabel(){
+    for(const button of modes)button.setAttribute('aria-pressed',String(button.dataset.mode===quality));
+    frame.dataset.quality=quality;
+    const hint=quality==='auto'?'Adjust resolution when walking slows down.':
+      lighter?'Lower the 3D resolution for smoother movement.':'Keep the full resolution while walking.';
+    $('performanceHint').textContent=tr(hint);
+  }
+  qualityLabel();
+  for(const button of modes)button.onclick=()=>{
+    quality=button.dataset.mode;
+    lighter=quality==='on';
+    adaptive.reset();qualityLabel();
+    try{localStorage.setItem(preference,quality)}catch{}
     size();
   };
+  function resolution(){
+    const base=Math.min(window.devicePixelRatio||1,compact?1.7:2,2600/Math.max(lastWidth,lastHeight));
+    const scale=lighter?.72:quality==='auto'&&roam?.active?adaptive.scale:1;
+    frame.dataset.resolution=String(scale);
+    renderer.setPixelRatio(base*scale);
+  }
   function size() {
     if(!canvas.clientWidth||!canvas.clientHeight)return;
+    const resized=lastWidth!==canvas.clientWidth||lastHeight!==canvas.clientHeight;
     lastWidth=canvas.clientWidth;lastHeight=canvas.clientHeight;
-    const ratio=Math.min(window.devicePixelRatio||1,compact?1.7:2,2600/Math.max(lastWidth,lastHeight));
-    renderer.setPixelRatio(ratio*(lighter?0.72:1));
-    renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
+    if(resized)adaptive.reset();
+    resolution();
+    renderer.setSize(lastWidth,lastHeight,false);
     camera.aspect=canvas.clientWidth/canvas.clientHeight;
     camera.updateProjectionMatrix();
     if(roam?.active){roam.resize();render()}
@@ -554,6 +585,7 @@ async function boot() {
   };
   $('mood').onclick=()=>{
     hour=(hour+1)%hours.length;
+    if(roam?.active)roam.save();
     light();render();
   };
   $('expand').hidden=!document.fullscreenEnabled;
@@ -591,12 +623,15 @@ async function boot() {
   renderer.shadowMap.needsUpdate=true;
   frame.dataset.stone='true';
   $('stone').setAttribute('aria-pressed','true');
+  await opening.stage(94,'Lighting the palace');
   roam=explore(world,study.trail,motion,{
     chambers:rooms.rooms,orbitLabel:language.original(canvas),
+    daylight:{get:()=>hour,set:value=>{hour=value;light()}},
     canToss:()=>waterMotion,
     toss:(...args)=>waterMotion?optics.toss(...args):'paused',
-    draw(dt,inMotion){
+    draw(dt,inMotion,elapsed=dt){
       moving=inMotion;
+      if(quality==='auto'&&adaptive.sample(elapsed,inMotion))resolution();
       if(waterMotion&&seen&&!document.hidden)optics.time.value+=dt;
       optics.footstep(roam.actor,waterMotion);
       render();
@@ -612,26 +647,30 @@ async function boot() {
       size();
     },
     onSheet(open){
-      if(open)moving=false;
+      if(open){moving=false;adaptive.sample(0,false)}
       motionState();
     }
   });
   optics.setAudio(roam.waterSound);
   language.onChange(()=>{
-    labels();lionLabel();lightLabels();fullscreenLabel();
+    labels();lionLabel();lightLabels();fullscreenLabel();qualityLabel();
     $('walkMotion').title='';
     roam.localize();
     render();
   });
   if(orbitStart)size();
   else roam.switchMode(true);
-  $('loading').hidden=true;
   frame.dataset.ready='true';
+  opening.complete();
+  if(roam.active)roam.welcome();
+  frame.dataset.detail='loading';
+  const missed=await refine(invalidate);
+  frame.dataset.detail=missed?'partial':'ready';
 }
 if (!canvas.getContext('webgl2',{alpha:true,antialias:true})) {
   $('loading').hidden=true;
   $('unavailable').hidden=false;
   document.querySelectorAll('button').forEach(button=>button.disabled=true);
 } else {
-  boot().catch(err=>{console.error(err);$('loading').hidden=true;$('unavailable').hidden=false;});
+  boot().catch(err=>{console.error(err);opening.failed()});
 }

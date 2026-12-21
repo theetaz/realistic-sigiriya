@@ -1,4 +1,5 @@
 import {DataTexture,RedFormat,LinearFilter,ShaderMaterial,Mesh,SphereGeometry,BackSide,Texture,RepeatWrapping,SRGBColorSpace} from 'three';
+import {compactWidth} from './map-sizes.mjs';
 import {surfaceTypes,masonry} from './model.mjs';
 
 // Each texel stores two components of a slope plus neutral mineral grain.
@@ -82,21 +83,19 @@ function limeGround(mat,detail){
   };
 }
 
-async function unpack(renderer,compact){
+export async function unpack(renderer,compact,report){
   const node=document.getElementById('maps');
   const raw=JSON.parse(node.textContent);
   node.remove();
   const maxAnisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
   const textures={};
-  const mobileSize={
-    fresco:2048,rock:2048,rockNormal:2048,sky:2048,shoulder:1536,shoulderNormal:1536,
-    ground:768,groundNormal:768,litter:512,litterNormal:512,bark:384,barkNormal:384,grass:512,plaster:512,tile:512,tileNormal:512,
-    pigment:1024,weave:384,weaveNormal:384,timber:512,timberNormal:512,slab:768,slabNormal:512,plasterNormal:512,
-    roadNormal:768,masonry:768,masonryNormal:768,carved:512,carvedNormal:512
-  };
-  async function decode(name,b64){
+  const upgrades=[];
+  const weight=entry=>entry.size??entry.length;
+  const total=Object.values(raw).reduce((sum,entry)=>sum+weight(entry),0);
+  let loaded=0;
+  async function decode(name,entry){
     const image=new Image();
-    image.src='data:image/'+(name==='leaves'||name==='flameDepth'?'png':'jpeg')+';base64,'+b64;
+    image.src=entry.url??'data:image/'+(name==='leaves'||name==='flameDepth'?'png':'jpeg')+';base64,'+entry;
     await image.decode();
     if(name==='flameDepth'){
       // Keep exactly one byte per depth sample, including after context
@@ -115,7 +114,7 @@ async function unpack(renderer,compact){
     // Hold on to the original high-frequency grain. On a small touch screen
     // use at most 2K for the cliff and sky, and halve the peripheral maps.
     const limit=Math.min(renderer.capabilities.maxTextureSize,
-      compact?(mobileSize[name]??1024):4096);
+      compact?compactWidth(name):4096);
     let source=image;
     if(image.width>limit){
       const canvas=document.createElement('canvas');
@@ -135,23 +134,50 @@ async function unpack(renderer,compact){
     if(['masonry','masonryNormal','carved','carvedNormal','road','roadNormal','tile','tileNormal','plaster','plasterNormal','timber','timberNormal','slab','slabNormal','weave','weaveNormal','pigment','grass','litter','litterNormal','bark','barkNormal'].includes(name))tex.wrapS=tex.wrapT=RepeatWrapping;
     tex.needsUpdate=true;
     textures[name]=tex;
+    if(!compact&&entry.full&&entry.width<=limit)upgrades.push({tex,url:entry.full});
   }
   // Stagger the large input images on touch devices. Once resized, only
   // the smaller canvas has to stay alive for a future WebGL context restore.
-  const queue=Object.keys(raw);
+  const queue=Object.keys(raw).sort((a,b)=>weight(raw[b])-weight(raw[a]));
   async function loadNext(){
     while(queue.length){
       const name=queue.shift(),bytes=raw[name];
       delete raw[name];
-      await decode(name,bytes);
+      try{await decode(name,bytes)}catch(error){
+        queue.length=0;
+        throw error;
+      }
+      loaded+=weight(bytes);
+      report(12+48*loaded/total,'Loading stone and foliage');
     }
   }
-  await Promise.all(Array.from({length:compact?2:queue.length},loadNext));
-  return textures;
+  await Promise.all(Array.from({length:compact?3:6},loadNext));
+  // The smaller set is playable on its own. Refine in pairs after the
+  // first frame, keeping the previous image if an optional request fails.
+  async function refine(redraw){
+    let failed=0;
+    async function next(){
+      while(upgrades.length){
+        const {tex,url}=upgrades.shift();
+        const image=new Image();
+        image.fetchPriority='low';
+        image.src=url;
+        try{await image.decode()}catch{failed++;continue}
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        // WebGL allocates immutable storage per size. Release it before
+        // replacing the image shared by the stone and reflection passes.
+        tex.dispose();
+        tex.image=image;tex.needsUpdate=true;
+        redraw();
+      }
+    }
+    await Promise.all([next(),next()]);
+    return failed;
+  }
+  return {maps:textures,refine};
 }
 
-export async function stoneLayers(site,renderer,scene,compact) {
-  const maps=await unpack(renderer,compact);
+export function stoneLayers(site,scene,maps) {
   const items=surfaceTypes.map(({key,strength},i)=>{
     const mesh=site.children[i],clay=mesh.material;
     const stone=clay.clone();
@@ -187,7 +213,7 @@ export async function stoneLayers(site,renderer,scene,compact) {
     sky.visible=weathered;
     for(const {mesh,clay,stone} of items)mesh.material=weathered?stone:clay;
   };
-  return {weather,maps};
+  return weather;
 }
 
 // A cropped sky hemisphere provides a continuous horizon in upward views.

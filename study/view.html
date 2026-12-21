@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#152720">
+<meta name="description" content="Walk through the water gardens, past the frescoes and up Lion Rock in this interactive reconstruction of fifth-century Sigiriya, Sri Lanka.">
+~preloads~
 <title>Sigiriya · Explore Lion Rock</title>
 <style>
 *{box-sizing:border-box}
@@ -54,7 +57,7 @@ nav,.options{flex-wrap:wrap;font-size:14px;font-weight:500;gap:3px}
 #caption em{font-style:normal;color:var(--rust)}
 #metrics{text-align:right;color:var(--secondary-ink);font-size:11px;font-variant-numeric:tabular-nums}
 .tips{margin:6px 0 0;font-size:10.5px;line-height:1.6;color:var(--secondary-ink);letter-spacing:.025em;text-transform:none}
-#unavailable{position:absolute;inset:30% 14% auto;text-align:center;padding:20px;background:#fff9eb;border-radius:10px;z-index:5}
+#unavailable,#noScript{position:absolute;inset:30% 14% auto;text-align:center;padding:20px;background:#fff9eb;border-radius:10px;z-index:5}
 noscript{position:absolute;top:50%;left:10%;color:var(--rust)}
 @media(max-width:1100px){.bar{justify-content:center;flex-direction:column;gap:6px}.facts{align-items:flex-start}#stage{height:clamp(350px,60dvh,740px)}#metrics{font-size:10px}.info{letter-spacing:.02em}}
 @media(max-width:600px){
@@ -75,7 +78,6 @@ noscript{position:absolute;top:50%;left:10%;color:var(--rust)}
   .bar nav,.bar .options{width:100%;display:flex;flex-flow:row wrap}
   nav button{flex:1;padding:4px;font-size:11px}.options button{padding:4px;font-size:10.7px}
 }
-#loading{position:absolute;top:50%;width:100%;text-align:center;pointer-events:none;color:#625b4b}
 #stage[data-stone=true]{background:linear-gradient(to bottom,#b6cddd 0%,#d1dce0 41%,#eee9df 77%,#e0dbcf)}
 #stage[data-stone=true] #viewLabel .eyebrow{color:#3f565e}
 #scale{padding:5px 9px 7px;background:#fffbefcf;border-radius:6px;pointer-events:none}
@@ -178,14 +180,18 @@ main:has(#stage[data-walk])>:not(#stage),#stage[data-walk] :is(#viewLabel,#compa
 #veil button:hover{background:#e8e1d1}
 #veil p{font-size:14px;line-height:1.55;margin:15px 0 0}
 #veil .quiet{color:#606555;font-size:13px}
-#walkUI #renderQuality{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:11px;gap:12px;padding:9px 11px;text-align:left;white-space:normal;background:#eae7d8;border:1px solid #26483721;border-radius:11px;color:#253d33;font:inherit;line-height:1.45}
-#walkUI #renderQuality:hover{background:#e5e3d1}
-#renderQuality #performanceTitle{display:block;font-weight:600;font-size:13px}
-#renderQuality #performanceHint{display:block;font-size:12px;color:#515944;margin-top:1px}
-#renderQuality .switchTrack{flex:none;padding:3px;width:38px;border-radius:13px;background:#74786d}
-#renderQuality .switchTrack:before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:#fffdf6}
-#renderQuality[aria-checked=true] .switchTrack{background:#26563e}
-#renderQuality[aria-checked=true] .switchTrack:before{transform:translateX(16px)}
+#walkUI #remember{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:11px;gap:12px;padding:9px 11px;text-align:left;white-space:normal;background:#eae7d8;border:1px solid #26483721;border-radius:11px;color:#253d33;font:inherit;line-height:1.45}
+#walkUI #remember:hover{background:#e5e3d1}
+#remember #saveTitle{display:block;font-weight:600;font-size:13px}
+#remember #saveHint{display:block;font-size:12px;color:#515944;margin-top:1px}
+#remember .switchTrack{flex:none;padding:3px;width:38px;border-radius:13px;background:#74786d}
+#remember .switchTrack:before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:#fffdf6}
+#remember[aria-checked=true] .switchTrack{background:#26563e}
+#remember[aria-checked=true] .switchTrack:before{transform:translateX(16px)}
+#quality{margin-top:14px;display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:3px;padding:3px;background:#e6e3d4;border-radius:12px}
+#walkUI #quality button{border-radius:9px;font-size:12px;font-weight:600;white-space:normal;line-height:1.35;padding:5px 3px}
+#quality button[aria-pressed=true]:hover{background:#285043}
+#instructions #performanceHint{font-size:12px;line-height:1.5;margin:6px 1px 0;color:#505748}
 #keyHelp{margin:16px 0 0}
 #keyHelp>div{border-top:1px solid #22281826;padding:9px 0;gap:16px;font-size:13px}
 #keyHelp dd{margin:0;text-align:right;font-size:12px;font-weight:550;color:#65503d}
@@ -365,14 +371,56 @@ main:has(#stage[data-walk])>:not(#stage),#stage[data-walk] :is(#viewLabel,#compa
   #waypoint{bottom:var(--bottom);top:auto}
  }
 }
-#stage:not([data-ready]){background:radial-gradient(ellipse at 50% 20%,#2c4537,#142721 78%)}
-#stage:not([data-ready])>:is(#viewLabel,#compass,#scale,.actions,#toWalk){visibility:hidden}
-#loading:not([hidden]){position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;color:#faefd5;background:radial-gradient(ellipse at 50% 20%,#2c4537,#142721 78%);font:32px/1.12 Georgia,serif;letter-spacing:-.03em}
-#loading svg{width:63px;height:54px;color:#e3c180}
-#loading small{font:500 10px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;letter-spacing:.19em;text-transform:uppercase;color:#f8deb4}
-#loading::after{content:"";width:120px;height:1px;background:linear-gradient(to right,#88745333,#eacc8e,#88745333) center/50% 100% no-repeat}
-@media(prefers-reduced-motion:no-preference){#loading::after{animation:glow 2s ease-in-out infinite alternate}}
-@keyframes glow{from{background-position:-25% center}to{background-position:125% center}}
+#stage:not([data-ready]){background:#152720}
+#stage:not([data-ready])>:is(#viewLabel,#compass,#scale,.actions,#toWalk,#walkUI){visibility:hidden}
+#loading:not([hidden]){
+ position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;justify-content:flex-end;
+ align-items:center;pointer-events:auto;color:#fff4d8;background:#152720 url("~cover~") center top/cover;
+ padding:20px max(21px,env(safe-area-inset-left)) max(8cqh,env(safe-area-inset-bottom),24px);
+ isolation:isolate;text-align:center;overflow:hidden;font:400 16px/1.2 Georgia,serif
+}
+#loading::before{
+ content:"";position:absolute;inset:0;z-index:-1;
+ background:linear-gradient(180deg,#0b171c24 0%,#18141312 23%,#1e1a1b40 44%,#101918b5 70%,#081713f7 100%),
+ radial-gradient(ellipse at 50% 25%,transparent 33%,#22161042)
+}
+#loading .language{
+ position:absolute;right:max(22px,env(safe-area-inset-right));top:max(20px,env(safe-area-inset-top));
+ background:#15231fd1;border:1px solid #fff4d651;color:#fffbeb;border-radius:26px;
+ min-width:90px;min-height:42px;font-size:14px
+}
+#loading button:hover{background:#344139}
+#loading button:focus-visible{outline:2px solid #ffe1a3;outline-offset:3px}
+#loading .era{
+ display:flex;align-items:center;gap:15px;color:#ffe0a2;text-shadow:0 1px 5px #261308;
+ font:600 clamp(10px,1.3cqh,14px)/1.6 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+ letter-spacing:.24em;text-transform:uppercase
+}
+#loading .era::before,#loading .era::after{content:"";width:clamp(15px,4cqw,65px);height:1px;background:linear-gradient(90deg,transparent,#e4ba78)}
+#loading .era::after{transform:rotate(180deg)}
+#loading .name{
+ font-size:clamp(55px,min(16cqw,12cqh),135px);line-height:1.04;letter-spacing:-.05em;
+ padding-right:.05em;margin:8px 0 clamp(28px,5.6cqh,72px);text-shadow:0 3px 24px #150c0999
+}
+#loading .arrival{width:min(380px,100%);color:#fff3dc}
+#loading #progressRow{position:relative;margin:0 0 15px}
+#loading progress{display:block;width:100%;height:2px;border:none;appearance:none;border-radius:0;background:#f9e3b440;color:#ffdca0}
+#loading progress::-webkit-progress-bar{background:transparent}
+#loading progress::-webkit-progress-value{background:#ffdfa3}
+#loading progress::-moz-progress-bar{background:#ffdfa3}
+#loading small,#loading #percent{font:500 12px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;letter-spacing:.035em}
+#loading small{display:block;text-align:left}
+#loading #percent{float:right;color:#f7d495;font-variant-numeric:tabular-nums;margin-left:12px}
+#loading #retryLoad{margin-top:16px;background:#ffe5b5;border-radius:32px;padding:11px 26px;color:#182a1f;font:600 14px/1.5 system-ui,sans-serif}
+html[lang=si] #loading .name{font-size:clamp(43px,min(14cqw,10cqh),105px);line-height:1.34}
+html[lang=si] #loading :is(.name,.era,small,#retryLoad){font-family:var(--sinhala);letter-spacing:normal}
+html[lang=si] #loading .era{font-size:14px}
+@container stage (max-height:520px){
+ #loading:not([hidden]){padding-bottom:max(17px,env(safe-area-inset-bottom))}
+ #loading .name,html[lang=si] #loading .name{font-size:clamp(32px,12cqh,57px);margin:3px 0 18px}
+ #loading .language{top:max(10px,env(safe-area-inset-top));right:max(13px,env(safe-area-inset-right))}
+ #loading #progressRow{margin-bottom:8px}
+}
 @container stage (max-height:510px){
  #instructions .gameOverline{display:none}
  #walkUI #veil #instructions{padding:10px 15px}
@@ -384,7 +432,7 @@ main:has(#stage[data-walk])>:not(#stage),#stage[data-walk] :is(#viewLabel,#compa
 }
 @container stage (min-width:520px) and (max-height:530px){
  #walkUI #veil #instructions{width:min(650px,95%)}
- #walkUI #renderQuality{padding:5px 9px;margin-top:7px}
+ #walkUI #remember{padding:5px 9px;margin-top:7px}
  #walkUI #veil #keyHelp>div{padding:3px 0}
  #instructions #pointerTip{max-width:none}
 }
@@ -438,7 +486,7 @@ main:has(#stage[data-walk])>:not(#stage),#stage[data-walk] :is(#viewLabel,#compa
  #veil #plateCopy{font-size:11px}
  #veil #plateTitle{font-size:17px}
 }
-@font-face{font-family:"Noto Sans Sinhala";src:url(data:font/woff2;base64,~sinhala~) format("woff2");font-style:normal;font-weight:400 700;font-display:swap}
+@font-face{font-family:"Noto Sans Sinhala";src:url("~font~") format("woff2");font-style:normal;font-weight:400 700;font-display:swap}
 /* Keep the script and shaping tables on the device, including in file URLs. */
 :root{--sinhala:"Noto Sans Sinhala",sans-serif}
 button.language{font:600 13px/1.6 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;letter-spacing:0;border-radius:22px}
@@ -459,7 +507,7 @@ button.language:lang(si){font-family:var(--sinhala);font-weight:550}
 #instructions:has(#sources[open]){touch-action:pan-y}
 @container stage (min-width:520px) and (max-height:360px){
  #walkUI #instructions #sources{margin-top:4px}
- #walkUI #renderQuality{margin-top:4px;padding-block:4px}
+ #walkUI #remember{margin-top:4px;padding-block:4px}
 }
 html[lang=si] :is(main,h1,.eyebrow,.figure-id,.units,.info,.tips,#viewName,#bearing,#mood,#northText,#loading small,#walkUI,#district,.gameOverline,#ruler b,#wayText,#veil h2,#directions,#toWalk,#lionOrbit,#loading span){
  font-family:var(--sinhala);letter-spacing:normal;text-transform:none;line-height:1.58
@@ -646,7 +694,7 @@ html[lang=si] #walkUI #key{font-size:12px}
 <body>
 <main>
 <header>
- <div><p class="eyebrow">Sri Lanka &nbsp; / &nbsp; rock study 08</p><h1>Sigiriya</h1></div>
+ <div><p class="eyebrow">Sri Lanka &nbsp; / &nbsp; rock study 09</p><h1>Sigiriya</h1></div>
  <div class="figure-id"><span>Lion Rock &nbsp; · &nbsp; </span>rock &amp; water gardens</div>
 </header>
 <section id="stage" data-walk aria-label="Interactive rock study of Sigiriya">
@@ -737,7 +785,7 @@ html[lang=si] #walkUI #key{font-size:12px}
      <button class="dismiss" id="artBack" title="Return to the walk (E)" aria-label="Return to the walk" aria-keyshortcuts="E Escape"><svg viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></svg></button>
     </div>
     <figure id="wallRecord" hidden>
-     <div><img src="data:image/jpeg;base64,~graffiti~" alt="Fine lines of writing on the golden lime plaster of the Mirror Wall" draggable="false"></div>
+     <div><img loading="lazy" src="~graffiti~" alt="Fine lines of writing on the golden lime plaster of the Mirror Wall" draggable="false"></div>
      <figcaption lang="en">shankar s. &nbsp;·&nbsp; CC BY 2.0</figcaption>
     </figure>
     <figure id="reading" hidden>
@@ -756,7 +804,7 @@ html[lang=si] #walkUI #key{font-size:12px}
      <button class="dismiss" aria-label="Close map"><svg viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></svg></button>
     </div>
     <div id="chart">
-     <img src="data:image/jpeg;base64,~plan~" draggable="false" alt="North-up plan of the moat, water gardens, ascent, and summit">
+     <img loading="lazy" src="~plan~" draggable="false" alt="North-up plan of the moat, water gardens, ascent, and summit">
      <svg id="track" viewBox="0 0 864 384" aria-hidden="true"><path id="wayUnder"/><path id="wayOver"/></svg>
      <div id="mapNeedle" aria-hidden="true"><span>N</span><svg viewBox="0 0 18 24"><path fill="currentColor" d="M9 0 1 23l8-5.3 8 5.3Z"/></svg></div>
      <span id="mapSelf" aria-hidden="true"><svg viewBox="0 0 28 28"><path d="m14 1 10 24-10-5-10 5z"/></svg></span>
@@ -771,8 +819,14 @@ html[lang=si] #walkUI #key{font-size:12px}
      <button class="dismiss" aria-label="Close controls"><svg viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></svg></button>
     </div>
     <p>Follow the causeway east, or explore the gardens. The path climbs through the boulders, turns north along the Mirror Wall and passes between the lion’s paws.</p>
-    <button id="renderQuality" type="button" role="switch" aria-checked="false" aria-labelledby="performanceTitle" aria-describedby="performanceHint">
-     <span><span id="performanceTitle">Performance mode</span><span id="performanceHint">Lower the 3D resolution for smoother movement.</span></span>
+    <div id="quality" role="group" aria-label="Graphics quality" aria-describedby="performanceHint">
+     <button type="button" data-mode="auto" aria-pressed="true">Auto</button>
+     <button type="button" data-mode="off" aria-pressed="false">Full detail</button>
+     <button type="button" id="renderQuality" data-mode="on" aria-pressed="false">Performance mode</button>
+    </div>
+    <p id="performanceHint">Adjust resolution when walking slows down.</p>
+    <button id="remember" type="button" role="switch" aria-checked="true" aria-labelledby="saveTitle" aria-describedby="saveHint">
+     <span><span id="saveTitle">Remember my place</span><span id="saveHint">Resume on this device. Turn off to clear your saved walk.</span></span>
      <span class="switchTrack" aria-hidden="true"></span>
     </button>
     <dl id="keyHelp">
@@ -804,12 +858,19 @@ html[lang=si] #walkUI #key{font-size:12px}
    </section>
   </div>
  </div>
- <div id="loading" role="status">
-  <svg aria-hidden="true" viewBox="0 0 56 48"><use href="#summitEmblem"/></svg>
-  <span>Sigiriya</span><small>Preparing the landscape</small>
+ <div id="loading">
+  <button class="language" type="button" lang="si">සිංහල</button>
+  <div class="era">Sri Lanka · 5th century</div>
+  <div class="name">Sigiriya</div>
+  <div class="arrival">
+   <div id="progressRow"><progress id="progress" value="0" max="100" aria-label="Preparing the landscape"></progress></div>
+   <output id="percent" aria-hidden="true">0%</output>
+   <small role="status" id="progressLabel">Preparing the landscape</small>
+   <button id="retryLoad" hidden type="button" onclick="location.reload()">Try again</button>
+  </div>
  </div>
- <div hidden id="unavailable" role="status">WebGL 2 is unavailable. Open this file in a browser with hardware acceleration, or use the accompanying GLB in a 3D viewer.</div>
- <noscript>Enable JavaScript to view the 3D study.</noscript>
+ <div hidden id="unavailable" role="status">WebGL 2 is unavailable. Open the game in a browser with hardware acceleration.</div>
+ <noscript><style>#loading{display:none!important}</style><p id="noScript">Enable JavaScript to explore Sigiriya.</p></noscript>
 </section>
 <div class="bar">
  <nav aria-label="Camera presets">
@@ -830,9 +891,9 @@ html[lang=si] #walkUI #key{font-size:12px}
  <div id="metrics"><div class="info" id="stats"></div><div class="tips">Approximate dimensions · Interpretive buildings</div></div>
 </div>
 </main>
-<script type="application/json" id="distant">~distant~</script>
+<script type="application/json" id="baked">~baked~</script>
 <script type="text/plain" id="fontLicense">~license~</script>
 <script type="application/json" id="maps">~textures~</script>
-<script>/*BUNDLE*/</script>
+~runtime~
 </body>
 </html>
