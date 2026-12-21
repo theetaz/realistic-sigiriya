@@ -8,6 +8,33 @@ import {sinhala} from './sinhala.mjs';
 
 export const assetLimit=25*1024*1024;
 
+// Inlined before the game script. The first tap must work on a connection
+// slow enough for the opening screen to appear before Three.js arrives.
+function openingLanguage(words){
+  const pane=document.getElementById('loading');
+  const button=pane.querySelector('.language');
+  const fields=pane.querySelectorAll('.name,.era,#progressLabel');
+  for(const field of fields)field.dataset.english=field.textContent;
+  const key='sigiriya.language';
+  function show(si){
+    pane.dataset.language=document.documentElement.lang=si?'si':'en';
+    for(const field of fields){
+      const english=field.dataset.english;
+      field.textContent=si?words[english]:english;
+    }
+    document.getElementById('progress').setAttribute('aria-label',document.getElementById('progressLabel').textContent);
+    button.lang=si?'en':'si';
+    button.textContent=si?'English':'සිංහල';
+  }
+  let si=false;
+  try{si=localStorage.getItem(key)==='si'}catch{}
+  show(si);
+  button.onclick=()=>{
+    show(pane.dataset.language!=='si');
+    try{localStorage.setItem(key,pane.dataset.language)}catch{}
+  };
+}
+
 // Pack occlusion bytes and distant index buffers together. The viewer can
 // address each range in the response without making a second copy.
 function pack(lighting,distant,asset){
@@ -61,9 +88,12 @@ export async function publishWeb({template,script,images,lighting,distant,plan,w
   const hero=asset('dusk','webp',cover);
   const emblem=template.match(/<g id="summitEmblem"[^]*?<\/g>/)[0];
   const icon=asset('lion-rock','svg','<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -7 64 64" color="#ffdb93"><rect x="-4" y="-7" width="64" height="64" rx="14" fill="#152720"/>'+emblem+'</svg>');
-  // This fallback still works if the language switch and loader never arrive.
+  const labels=['Sigiriya','Sri Lanka · 5th century','Preparing the landscape'];
+  const words=Object.fromEntries(labels.map(label=>[label,sinhala[label]]));
+  // The retry button also works if the game script never arrives.
   const failure='The landscape could not load. Check your connection and try again.';
-  const runtime=`<script defer src="${code}" onerror="
+  const runtime=`<script>(${openingLanguage})(${JSON.stringify(words)})</script>
+  <script defer src="${code}" onerror="
     const pane=document.getElementById('loading');
     pane.querySelector('.language').remove();
     document.getElementById('percent').remove();

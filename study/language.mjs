@@ -15,6 +15,9 @@ export function tr(english,...values){
 // Mixed phrases retain their inline SVG, keycaps and the inscription itself.
 export function languages(){
   const nodes=[],root=document.documentElement;
+  // The web opening can already be in Sinhala, even with storage blocked.
+  const initial=document.getElementById('loading')?.dataset.language;
+  if(initial)selected=initial;
   const switches=document.querySelectorAll('button.language');
   const originals=new WeakMap();
   const scan=document.createTreeWalker(document.querySelector('main'),NodeFilter.SHOW_TEXT);
@@ -22,7 +25,7 @@ export function languages(){
   let refresh=()=>{};
   for(let n=scan.nextNode();n;n=scan.nextNode()){
     if(n.parentElement.closest('kbd,script,noscript,main [lang]'))continue;
-    const value=n.data;
+    const value=n.parentElement.dataset.english??n.data;
     const text=value.trim(),source=text.replace(/\s+/g,' ');
     if(!Object.hasOwn(sinhala,source))continue;
     originals.set(n.parentElement,source);

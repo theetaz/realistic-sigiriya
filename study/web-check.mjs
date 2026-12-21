@@ -4,6 +4,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
+import {setInterval} from 'node:timers/promises';
 import sharp from 'sharp';
 import {assetLimit} from './web-build.mjs';
 import {compactWidth} from './map-sizes.mjs';
@@ -65,6 +66,7 @@ console.log(assets.length,'fingerprinted assets, largest',largest,'bytes,',initi
 // differ between build platforms even when the underlying maps agree.
 if(process.argv[2]){
   const origin=new URL(process.argv[2]);
+  const previous=process.argv[3]&&readFileSync(process.argv[3]);
   function get(path){
     return fetch(new URL(path,origin),{
       redirect:'error',signal:AbortSignal.timeout(30000),
@@ -75,7 +77,13 @@ if(process.argv[2]){
     const response=await get(path);
     assert.equal(response.status,200,path);
     const bytes=Buffer.from(await response.arrayBuffer());
-    assert(bytes.equals(file(path==='/'?'index.html':path)),'Published bytes differ at '+path);
+    const expected=file(path==='/'?'index.html':path);
+    if(!bytes.equals(expected)){
+      // Only a byte-for-byte match to the outgoing page is a rollout in
+      // progress. An unknown page or a broken asset fails immediately.
+      if(path==='/'&&previous&&bytes.equals(previous))return false;
+      assert.fail('Published bytes differ at '+path);
+    }
     const cache=response.headers.get('cache-control')??'';
     if(path==='/')assert.match(cache,/\bno-cache\b/);
     else {
@@ -83,8 +91,16 @@ if(process.argv[2]){
       assert.match(cache,/\bmax-age=31536000\b/,path);
     }
     assert.equal(response.headers.get('x-content-type-options'),'nosniff',path);
+    return true;
   }
-  await check('/');
+  if(!await check('/')){
+    console.log('The previous homepage is still live. Checking for the new release.');
+    const deadline=Date.now()+60000;
+    for await(const tick of setInterval(1000)){
+      assert(Date.now()<deadline,'Previous homepage still served after one minute');
+      if(await check('/'))break;
+    }
+  }
   for(let i=0;i<assets.length;i+=5)await Promise.all(assets.slice(i,i+5).map(check));
   for(const path of ['_headers','study/package.json','Sigiriya.glb','Walkthrough.mp4','missing.bin']){
     const response=await get(path);
