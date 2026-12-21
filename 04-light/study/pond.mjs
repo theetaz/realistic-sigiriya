@@ -1,0 +1,281 @@
+import {reflectedLamps} from './lamps.mjs';
+import {summitBath} from './platforms.mjs';
+import {octagon} from './boulders.mjs';
+import {
+  WebGLRenderTarget,PerspectiveCamera,Plane,Frustum,Box3,Matrix4,Vector3,Vector4,DataTexture,DepthTexture,SRGBColorSpace,
+  LinearFilter,LinearMipmapLinearFilter,RepeatWrapping
+} from 'three';
+import {poolY,fountains,falls,fallDuration,impactRadius} from './garden.mjs';
+import {sequence} from './trees.mjs';
+
+// Tabulate the slopes of a periodic superposition of short wind waves. Integer
+// frequency pairs make opposite edges meet. Filtering the slope field with
+// mipmaps lets small wavelets disappear gradually at the far bank.
+function waveField(){
+  const n=384,field=new Float32Array(n*n*4),rand=sequence(57739);
+  const inverse=2*Math.PI/n;
+  for(let mode=0;mode<38;mode++){
+    const angle=(rand()-0.5)*(mode<24?1.67:5.86);
+    const scale=3+rand()**1.8*62;
+    const fx=Math.round(Math.cos(angle)*scale),fz=Math.round(Math.sin(angle)*scale);
+    const weight=0.46+rand()*0.54,phase=rand()*6.28;
+    const a=fx*weight/scale,b=fz*weight/scale;
+    const wave=Float32Array.from({length:n},(_,i)=>Math.sin(i*inverse+phase));
+    for(let j=0;j<n;j++){
+      let row=(j*fz+n*n)%n;
+      for(let i=0;i<n;i++){
+        const k=(i+j*n)*4,v=wave[row];
+        field[k]+=a*v;field[k+1]+=b*v;
+        field[k+2]+=weight*wave[(row+n/4)%n];
+        row=(row+fx+n)%n;
+      }
+    }
+  }
+  const bytes=new Uint8Array(field.length);
+  for(let k=0;k<field.length;k++){
+    bytes[k]=k%4===3?255:Math.max(0,Math.min(255,128+field[k]*14.6));
+  }
+  const tex=new DataTexture(bytes,n,n);
+  tex.name='Wind wave slopes';tex.wrapS=tex.wrapT=RepeatWrapping;
+  tex.magFilter=LinearFilter;tex.minFilter=LinearMipmapLinearFilter;
+  tex.generateMipmaps=true;tex.needsUpdate=true;
+  return tex;
+}
+
+// The summit and garden share a single reflection target. Its plane is
+// picked from the current viewpoint. Distant lakes only need the sky.
+export function poolOptics(renderer,scene,court,summit,lakes,sun,compact){
+  const ponds=court.children.find(o=>o.userData.surface==='water');
+  const target=new WebGLRenderTarget(compact?640:1280,compact?448:832);
+  target.texture.name='Pool reflection';
+  target.texture.colorSpace=SRGBColorSpace;
+  target.depthTexture=new DepthTexture(target.width,target.height);
+  target.texture.generateMipmaps=true;
+  target.texture.minFilter=LinearMipmapLinearFilter;
+  const inverse=new Matrix4();
+  const mirror=new PerspectiveCamera(),proj=new Matrix4(),eye=new Vector3();
+  const plane=new Plane(),cut=new Vector4(),farCorner=new Vector4();
+  const up=new Vector3(0,1,0),aim=new Vector3(),view=new Matrix4(),frustum=new Frustum();
+  const bounds=new Box3(new Vector3(-657,0,-135),new Vector3(-219,1.78,135));
+  const highBounds=new Box3().setFromCenterAndSize(
+    new Vector3(summitBath.x,summitBath.level,summitBath.z),
+    new Vector3(summitBath.width,.01,summitBath.depth)
+  );
+  const mirrorImage={value:target.texture},reflectDepth={value:target.depthTexture};
+  const wind=waveField();
+  const time={value:0},direction={value:new Vector3()},active={value:0};
+  const sourcePositions=fountains.map(([x,z],i)=>
+    '{ vec2 q=p-vec2('+x.toFixed(2)+','+z.toFixed(2)+'); if(dot(q,q)<dot(radial,radial)){radial=q;radiusOfWake='+impactRadius(i).toFixed(3)+';} }').join('\n');
+  function finish(mat,mode){
+    const base=mat.onBeforeCompile;
+    mat.customProgramCacheKey=()=> 'polished-water-'+mode;
+    mat.onBeforeCompile=(shader,context)=>{
+      base.call(mat,shader,context);
+      Object.assign(shader.uniforms,{
+        time,wind:{value:wind},mirrorImage,mirrorMatrix:{value:proj},
+        sunVector:direction,mirrorReady:active,reflectDepth,mirrorInverse:{value:inverse}
+      });
+      shader.vertexShader=shader.vertexShader
+        .replace('#include <common>','#include <common>\nvarying vec3 poolWorld; uniform float time;')
+        .replace('#include <begin_vertex>',`#include <begin_vertex>
+          #if ${mode} == 1
+            if(transformed.y>${poolY+.001}&&transformed.y<${falls.y-.00001}){
+              float fall=sqrt(max(0.,(${falls.y}-transformed.y)/4.905));
+              float strand=sin((fall-time)*9.+transformed.z*16.);
+              transformed.x+=fall*(.012*strand+.031*sin((fall-time)*11.+transformed.z*31.));
+              transformed.z+=fall*(.024*strand+.032*cos((fall-time)*8.+transformed.z*11.));
+            }
+          #endif
+          poolWorld=(modelMatrix*vec4(transformed,1.0)).xyz;`);
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <common>',`#include <common>
+          #define POOL_KIND ${mode}
+          varying vec3 poolWorld;
+          uniform float time;
+          uniform sampler2D wind,mirrorImage,reflectDepth;
+          uniform mat4 mirrorMatrix,mirrorInverse;
+          uniform vec3 sunVector;
+          uniform float mirrorReady;
+          ${mode===1?reflectedLamps:''}`)
+        .replace('#include <opaque_fragment>',`
+          vec2 p=poolWorld.xz;
+          vec3 toEye=cameraPosition-poolWorld;
+          float d=length(toEye);
+          vec3 v=toEye/max(0.01,d);
+          vec2 u=(p+vec2(time*.31,time*.079))/7.13;
+          vec3 sw=texture2D(wind,u).rgb-0.502;
+          vec2 u2=mat2(0.748,0.664,-0.664,0.748)*p/3.07+vec2(-.076,.05)*time;
+          vec3 ripple=texture2D(wind,u2).rgb-0.502;
+          vec3 broad=texture2D(wind,p/28.1+vec2(time*.007,0.)).rgb-0.502;
+          vec2 slope=sw.xy*.102+ripple.xy*.073+broad.xy*.065;
+          float foam=0.;
+          float edge=1.;
+          #if POOL_KIND == 1
+            vec2 radial=vec2(999.); float radiusOfWake=1.54;
+            ${sourcePositions}
+            float r=length(radial);
+            float attenuation=exp(-.56*abs(r-radiusOfWake))*smoothstep(.51*radiusOfWake,.94*radiusOfWake,r);
+            float band=21.4*(r-radiusOfWake-.02)-time*17.2+sw.z*0.92;
+            slope+=normalize(radial+0.001)*attenuation*(.056*cos(band)+.023*sin(band*1.63+time*3.1));
+            foam=exp(-pow(abs(r-radiusOfWake+sw.z*.48)/.239,2.))*clamp(.055+sw.z*1.43+ripple.y*1.31,0.,.71);
+            // The shallows cling to both arms of the bath and to all
+            // eight edges of the eastern pool, including the stone stair.
+            vec2 quadrant=abs(p-vec2(-558.,0.));
+            float bank=abs(p.y)-2.;
+            if(max(quadrant.x,quadrant.y)<54.7){
+              bank=min(min(quadrant.x,quadrant.y)-2.,54.-max(quadrant.x,quadrant.y));
+              bank=min(bank,max(quadrant.x,quadrant.y)-14.85);
+            }
+            vec2 q=abs(p-vec2(${octagon.x}.0,${octagon.z}.0));
+            float radius=max(max(q.x,q.y),dot(q,vec2(.70710678)));
+            if(radius<15.1){
+              bank=${octagon.apothem}-radius;
+              if(p.x>${octagon.x}.&&q.y<6.2)bank=min(bank,(q.y<2.6?4.8:7.13)-q.x);
+            }
+            if(abs(p.x+644.)<=12.02)bank=min(12.-abs(p.x+644.),134.5-abs(p.y));
+            edge=smoothstep(.06,1.69,bank+.21*sw.z);
+            slope*=.68+.32*smoothstep(-.05,.8,bank);
+            vec2 mouth=vec2(p.x-(${(falls.x-falls.speed*fallDuration).toFixed(4)}),abs(p.y)-${falls.z[1]});
+            vec2 wake=vec2(mouth.x,sign(p.y)*sign(mouth.y)*max(0.,abs(mouth.y)-.45));
+            float impact=length(wake+vec2(broad.r*.07,sw.b*.15));
+            slope+=normalize(wake+vec2(.0001))*.082*cos(19.2*impact-16.*time)*exp(-impact*1.14);
+            foam+=exp(-5.4*impact*impact)*clamp(.68+sw.z*2.35+ripple.x*1.92,.08,.92);
+
+          #endif
+          vec3 normalW=normalize(vec3(-slope.x,1.,-slope.y));
+          vec3 ref=reflect(-v,normalW);
+          float theta=clamp(dot(normalW,v),0.,1.);
+          float fresnel=0.034+0.966*pow(1.-theta,4.35);
+          float luma=clamp(dot(outgoingLight,vec3(2.4,6.,1.4)),0.,1.);
+          vec3 reflected=skyColour(ref);
+          vec3 pond=vec3(.039,.093,.069)*(.72+.42*luma+.43*broad.z);
+          #if POOL_KIND == 1 || POOL_KIND == 3
+            if(mirrorReady==float(POOL_KIND)){
+              // The depth of the flat reflection gives the distance to the
+              // bank or a tree. Reproject the *tilted* reflection to that depth
+              // in world space, so ripples stay aligned when orbiting the pools.
+              vec4 st=mirrorMatrix*vec4(poolWorld,1.);
+              vec2 sm=st.xy/st.w*.5+.5;
+              float depth=texture2D(reflectDepth,clamp(sm,.001,.999)).x;
+              vec4 hit=mirrorInverse*vec4(sm*2.-1.,depth*2.-1.,1.);
+              float reach=clamp(length(hit.xyz/max(.00001,hit.w)-poolWorld),.04,143.);
+              vec4 shifted=mirrorMatrix*vec4(poolWorld+ref*reach,1.);
+              vec2 waveUV=.5+.5*shifted.xy/max(.01,shifted.w);
+              float rough=clamp(.24+length(slope)*14.+d*.005,.13,2.1);
+              vec3 mirrored=textureLod(mirrorImage,clamp(waveUV,.001,.999),rough).rgb;
+              float margin=min(min(waveUV.x,waveUV.y),min(1.-waveUV.x,1.-waveUV.y));
+              reflected=mix(reflected,mirrored,smoothstep(-.012,.025,margin));
+            }
+          #endif
+          #if POOL_KIND == 1
+            float steps=fract((bank+.123*sw.y+.03*ripple.x)*2.34);
+            float bed=(.58+.42*sw.b)*(.64+.36*smoothstep(.012,.111,steps));
+            pond=mix(vec3(.171,.121,.046)*bed,pond,edge)*(.39+.61*luma);
+            pond+=vec3(.029,.032,.009)*(1.-edge)*smoothstep(.07,.17,sw.r+sw.b+.14*ripple.z);
+            vec3 pollen=texture2D(wind,p/51.).rgb-.5;
+            float variegation=texture2D(wind,p/18.3).g-.5;
+            float farBank=smoothstep(128.,390.,d);
+            float fleck=smoothstep(.15,.43,pollen.b+variegation*.74);
+            pond=mix(pond,vec3(.034,.083,.061)*(.48+.48*luma)
+                +vec3(.012,.029,.031)*pollen.b+vec3(.051,.044,.008)*fleck,farBank);
+            reflected*=mix(vec3(1.),vec3(.54,.614,.57)+pollen.r*.21+variegation*.12,farBank);
+            pond+=vec3(.015,.021,.014)*sin(3.1*sw.z+5.*broad.y);
+            fresnel=clamp(.095+fresnel*.815+abs(slope.x)*.34,0.,1.);
+          #elif POOL_KIND == 2
+            vec3 slow=texture2D(wind,p*.0027).rgb-.5;
+            pond=vec3(.036,.079,.084)*(.76+.26*slow.g+.36*broad.z);
+            reflected*=.619+.44*slow.b+.18*slow.g;
+            fresnel=.14+.74*fresnel;
+          #else
+            // Shallow steps are visible through the ripples at the coping.
+            vec2 rim=vec2(${summitBath.width/2},${summitBath.depth/2})-abs(p-vec2(${summitBath.x}.,${summitBath.z}.));
+            float ledge=min(rim.x,rim.y)+.082*sw.g+.037*ripple.g;
+            float tread=smoothstep(.02,.064,fract(ledge*2.59));
+            vec3 bottom=mix(vec3(.168,.126,.071)*(.55+.45*tread),
+                            vec3(.024,.077,.062),smoothstep(.13,1.66,ledge));
+            pond=bottom*(.42+.69*luma+.12*broad.z+.072*sw.g);
+            fresnel=.108+.78*fresnel;
+          #endif
+          float glint=pow(max(0.,dot(ref,sunVector)),660.);
+          outgoingLight=mix(pond*waterLight,reflected*vec3(.90,.95,1.),fresnel)+waterLight*vec3(1.,.86,.65)*glint*3.6*luma;
+          outgoingLight+=waterLight*vec3(.78,.88,.86)*foam;
+          #if POOL_KIND == 1
+            if(blueHour>.5)outgoingLight+=flameSparkle(poolWorld,ref,d);
+            if(poolWorld.y>${poolY+.003}){
+              float drop=max(0.,${falls.y}-poolWorld.y);
+              float age=sqrt(drop/4.905);
+              // A thin sheet stretches, beads and breaks as it accelerates.
+              float phase=age-time;
+              vec2 streak=vec2(p.y*1.13,phase*.116);
+              vec3 spray=texture2D(wind,vec2(phase*.349,p.y*1.92)).rgb-.5;
+              vec3 stream=texture2D(wind,streak+spray.xy*.018*age).rgb-.5;
+              vec3 veil=texture2D(wind,vec2(p.y*.171+spray.r*.009,phase*.043)).rgb-.5;
+              float vfall=9.81*age;
+              vec3 face=normalize(vec3(-vfall,${falls.speed},0.)+
+                vec3(veil.b*.63,stream.y*.88,(stream.x+veil.r)*1.98));
+              vec3 ray=reflect(-v,face);
+              vec3 pale=vec3(.864,.937,.943);
+              vec3 substrate=vec3(.094,.057,.032)*(.755+veil.r+stream.b);
+              float lace=clamp(.13+age*.49+.89*stream.z+.64*spray.x+veil.b*.85,0.,1.);
+              float bubbles=smoothstep(.19,.727,stream.b+spray.z+veil.g+age*.54);
+              vec3 sparkle=mix(vec3(.176,.251,.277),skyColour(ray),smoothstep(.0,.63,ray.y));
+              float coverage=smoothstep(-.22,.12,veil.b+.446*spray.x+.23*stream.r+.16-.23*age);
+              float flare=pow(max(0.,dot(ray,sunVector)),120.);
+              vec3 film=mix(substrate,waterLight*pale,lace*.71+.19*bubbles);
+              outgoingLight=mix(film,sparkle,.071+.223*coverage)*(.629+.411*luma);
+              outgoingLight+=waterLight*(vec3(.55)*bubbles*(.13+age)+vec3(2.4,1.56,1.24)*flare);
+              if(age>.17&&coverage<.012+age*.142)discard;
+            }
+          #endif
+
+          #include <opaque_fragment>`);
+    };
+  }
+  finish(ponds.material,1);finish(lakes.material,2);finish(summit.material,3);
+
+  function refresh(camera,high=false){
+    direction.value.copy(sun.position).sub(sun.target.position).normalize();
+    active.value=0;
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    const level=high?summitBath.level:poolY;
+    const source=high?summit:ponds;
+    if(!court.visible||!source.visible||camera.position.y<=level+.01||
+       camera.position.y>(high?285:141)||!frustum.intersectsBox(high?highBounds:bounds))return;
+    // Reflect the view about the selected waterline. The oblique near plane
+    // excludes geometry below it.
+    eye.copy(camera.position);eye.y=2*level-eye.y;
+    mirror.position.copy(eye);
+    camera.getWorldDirection(aim).reflect(up);
+    mirror.up.set(0,1,0).applyQuaternion(camera.quaternion).reflect(up);
+    mirror.lookAt(aim.add(eye));
+    mirror.far=camera.far;
+    mirror.updateMatrixWorld();
+    mirror.projectionMatrix.copy(camera.projectionMatrix);
+    // Overscan keeps displaced reflection samples inside the image.
+    mirror.projectionMatrix.elements[0]*=0.83;
+    mirror.projectionMatrix.elements[5]*=0.83;
+    proj.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
+    plane.set(up,-level+0.012).applyMatrix4(mirror.matrixWorldInverse);
+    const normal=plane.normal;
+    cut.set(normal.x,normal.y,normal.z,plane.constant);
+    const m=mirror.projectionMatrix.elements;
+    farCorner.set((Math.sign(cut.x)+m[8])/m[0],(Math.sign(cut.y)+m[9])/m[5],-1,(1+m[10])/m[14]);
+    cut.multiplyScalar(2/cut.dot(farCorner));
+    m[2]=cut.x;m[6]=cut.y;m[10]=cut.z+1;m[14]=cut.w;
+    mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
+    inverse.multiplyMatrices(mirror.matrixWorld,mirror.projectionMatrixInverse);
+    const previous=renderer.getRenderTarget();
+    source.visible=false;
+    // If the other pool is also in frame it must not sample this target.
+    mirrorImage.value=reflectDepth.value=null;
+    try{
+      renderer.setRenderTarget(target);renderer.render(scene,mirror);
+      active.value=high?3:1;
+    }finally{
+      renderer.setRenderTarget(previous);source.visible=true;
+      mirrorImage.value=target.texture;reflectDepth.value=target.depthTexture;
+    }
+  }
+  return {refresh,time,nearby:()=>active.value!==0};
+}

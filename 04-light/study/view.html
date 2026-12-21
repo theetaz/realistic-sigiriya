@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sigiriya · Rock and water gardens</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#272d2c;--secondary-ink:#596462;--line:#c6c6ba;--rust:#8b482e;--accent-bg:#2e483f;--wash:#efede5}
+body{margin:0;color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;background:#f8f7f2}
+button{-webkit-tap-highlight-color:transparent;color:inherit;background:transparent;cursor:pointer;font:inherit;border:0;border-radius:6px;min-height:36px;padding:7px 12px;white-space:nowrap}
+button:hover{background:#e8e7df}
+button:focus-visible,canvas:focus-visible{outline:2px solid #aa5a37;outline-offset:-3px}
+button:disabled{opacity:.42;cursor:default}
+button[aria-pressed=true]{background:var(--accent-bg);color:#fff}
+main{width:min(100%,1650px);margin:auto;padding:20px clamp(14px,3vw,54px) 25px}
+header,.bar,.facts,.actions,.options,nav{display:flex;align-items:center;gap:6px}
+header,.bar,.facts{justify-content:space-between}
+header{margin-bottom:13px}
+h1{font:400 33px/1.12 Georgia,serif;letter-spacing:-.7px;margin:0}
+.eyebrow,.figure-id,.units,.info,.tips{font:500 11px/1.42 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase}
+.eyebrow{color:var(--rust);margin:0 0 3px}
+.figure-id{color:var(--secondary-ink)}
+#stage{isolation:isolate;position:relative;overflow:hidden;border-radius:14px;background:radial-gradient(ellipse at 60% 41%,#f6f2e7 0%,#ebe8df 69%,#deded6 100%);height:clamp(430px,calc(100dvh - 250px),960px)}
+#stage:fullscreen{height:100%;border-radius:0}
+canvas{display:block;width:100%;height:100%;outline:none;cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}
+#viewLabel{position:absolute;top:18px;left:18px;margin:0;pointer-events:none;background:#fffdf3e3;border-radius:8px;padding:8px 12px 10px;color:#21332d}
+#viewLabel .eyebrow{display:block;color:#65695d;font-size:10px}
+#viewName{font:400 20px/1.15 Georgia,serif;letter-spacing:-.4px}
+#guideLayer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#guideLayer[hidden]{display:none}
+#stage[data-guide=true] canvas{cursor:default}
+#compass{position:absolute;pointer-events:none;right:16px;top:14px;width:59px;height:59px}
+#compass text{font:600 11px ui-monospace,Menlo,monospace;fill:var(--rust)}
+
+#scale{position:absolute;bottom:20px;left:24px;pointer-events:none}
+#scaleBar{display:block;border:solid #535f57;border-width:0 1px 1.5px;height:7px;width:80px;position:relative}
+#scaleBar:before{content:"";position:absolute;bottom:0;left:50%;height:4px;width:1px;background:#535f57}
+.units{font-size:10px;display:block;letter-spacing:0;text-transform:none;color:#414e49}
+.actions{position:absolute;right:16px;bottom:15px;gap:4px}
+.actions button{width:37px;display:grid;place-items:center;background:rgba(255,255,255,.62);padding:5px;border:1px solid #3b473b21;border-radius:50%}
+.actions button:hover{background:white}.actions button[aria-pressed=true]{color:white;background:#2e483f}
+.actions svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+.bar{margin:14px 0;flex-wrap:wrap;gap:11px}
+nav,.options{flex-wrap:wrap;font-size:14px;font-weight:500;gap:3px}
+.options button{border:1px solid var(--line);border-radius:20px;padding:6px 10px}
+.options button[aria-pressed=true]{border-color:var(--accent-bg);color:#2d493e;background:#e1e9e1}
+.options button:before{content:"";display:inline-block;height:7px;width:7px;border-radius:50%;border:1px solid currentColor;margin-right:6px}
+.options button[aria-pressed=true]:before{background:currentColor}
+.facts{border-top:1px solid var(--line);padding-top:12px;gap:12px;align-items:start}
+#caption{max-width:70ch;margin:0;color:#39443e;font-size:14px}
+#caption strong{font-weight:550}
+#caption em{font-style:normal;color:var(--rust)}
+#metrics{text-align:right;color:var(--secondary-ink);font-size:11px;font-variant-numeric:tabular-nums}
+.tips{margin:6px 0 0;font-size:10.5px;line-height:1.6;color:var(--secondary-ink);letter-spacing:.025em;text-transform:none}
+#unavailable{position:absolute;inset:30% 14% auto;text-align:center;padding:20px;background:#fff9eb;border-radius:10px;z-index:5}
+noscript{position:absolute;top:50%;left:10%;color:var(--rust)}
+@media(max-width:1100px){.bar{justify-content:center;flex-direction:column;gap:6px}.facts{align-items:flex-start}#stage{height:clamp(350px,60dvh,740px)}#metrics{font-size:10px}.info{letter-spacing:.02em}}
+@media(max-width:600px){
+ main{padding:14px 10px 20px} header{margin:0 5px 12px}h1{font-size:27px}
+ .eyebrow,.figure-id{font-size:9px}.figure-id{text-align:right;letter-spacing:.03em;white-space:nowrap} .figure-id span{display:none}
+ #stage{height:clamp(356px,87vw,520px);border-radius:10px}
+ #viewLabel{top:11px;left:11px;padding:5px 9px 6px}#viewName{font-size:16px}
+ #compass{right:9px;top:8px;width:47px;height:47px}
+ #scale{bottom:19px;left:16px}.actions{right:10px;bottom:10px}
+ button{padding:6px 8px;min-height:35px}
+ nav,.options{font-size:12px;justify-content:center;gap:3px}
+ .options button{padding:6px 10px}.bar{gap:7px;margin:10px 0 12px}nav button{padding:5px 6px}.options button{padding:4px 5px;font-size:11px}.options button:before{width:5px;height:5px;margin-right:3px}
+ .facts{display:block;margin:0 5px}#caption{font-size:13px}#metrics{text-align:left;margin-top:8px}.info{display:inline}.tips{font-size:10px} 
+}
+@media(max-width:510px){#viewLabel #viewIndex{display:none}#viewLabel{left:9px;top:8px}#viewName{font-size:15px}}
+@media(max-width:365px){
+  header .figure-id{display:none}
+  .bar nav,.bar .options{width:100%;display:flex;flex-flow:row wrap}
+  nav button{flex:1;padding:4px;font-size:11px}.options button{padding:4px;font-size:10.7px}
+}
+#loading{position:absolute;top:50%;width:100%;text-align:center;pointer-events:none;color:#625b4b}
+#stage[data-stone=true]{background:linear-gradient(to bottom,#b6cddd 0%,#d1dce0 41%,#eee9df 77%,#e0dbcf)}
+#stage[data-stone=true] #viewLabel .eyebrow{color:#3f565e}
+#scale{padding:5px 9px 7px;background:#fffbefcf;border-radius:6px;pointer-events:none}
+#guideLayer g{stroke:#ffe0a2;filter:drop-shadow(0 1px 2px #382316)}
+#stage[data-stone=false] #guideLayer g{stroke:#88411c;filter:none}
+@media(max-width:610px){
+  .bar nav,.bar .options{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .bar nav button,.bar .options button{padding:5px 2px;font-size:12px}
+  .bar .options{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+.actions button[hidden]{display:none}
+.actions button{background:#fffdf3e3;color:#263e35}
+#play svg{stroke-width:2.6}
+@media(max-width:378px){#sun{padding:0 6px}.actions{gap:2px}.actions button{width:33px;min-height:33px}#scale{left:10px;padding:4px 6px 6px}}
+#sun{display:flex;width:auto;padding:0 10px;justify-content:center;align-items:center;gap:6px;border-radius:20px;background:#fffdf3e3;color:#263e35}
+#sun:hover{background:#fff}
+#bearing{font:600 11px/1 ui-monospace,Menlo,monospace;letter-spacing:.03em}
+#mood{display:flex;align-items:center;justify-content:center;gap:6px;border-radius:20px;width:auto;padding:0 12px 0 10px;background:#fffdf3e3;color:#263e35;font:600 12px/1 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+#mood svg{width:18px;height:18px}
+#mood:hover{background:white}
+@media(max-width:465px){#mood{padding:0 9px;font-size:11px}#mood svg{display:none}#scale{left:8px;padding:4px 5px 6px}#sun{padding:0 7px;gap:3px}}
+@media(max-width:370px){#sun svg{display:none}#sun{width:34px;padding:0}.actions{right:7px;gap:2px}}
+#viewLabel{display:flex;align-items:center;gap:12px}
+#viewLabel:has(#route:not([hidden])){padding-right:7px}
+#route:not([hidden]){display:flex;align-items:center;border-left:1px solid #253e352e;padding-left:5px;pointer-events:auto}
+#route button{display:grid;place-items:center;min-height:36px;width:34px;padding:0;border:0;border-radius:6px;color:#21332d;background:none}
+#route button:hover{background:#3248331c}
+#route button:focus-visible{outline:2px solid #70402a;outline-offset:-1px}
+#route svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:510px){#stage #viewLabel:has(#route:not([hidden])){padding-block:2px;gap:6px;padding-right:3px}#route:not([hidden]){padding-left:2px}#route button{width:32px;min-height:35px}}
+@media(max-width:360px){#viewLabel #viewName{font-size:14px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div><p class="eyebrow">Sri Lanka &nbsp; / &nbsp; rock study 04</p><h1>Sigiriya</h1></div>
+ <div class="figure-id"><span>Lion Rock &nbsp; · &nbsp; </span>rock &amp; water gardens</div>
+</header>
+<section id="stage" aria-label="Interactive rock study of Sigiriya">
+ <canvas id="scene" tabindex="0" aria-label="Orbit the rock by dragging. Scroll or pinch to zoom. Arrow keys rotate. Number keys select a view. Square brackets move to nearby viewpoints."></canvas>
+ <svg id="guideLayer" hidden aria-hidden="true" preserveAspectRatio="none">
+  <g stroke="#88411c" stroke-width="2.1" fill="none" stroke-linejoin="round" stroke-linecap="round">
+   <path id="silhouette" vector-effect="non-scaling-stroke" opacity=".92"/>
+   <path id="refGate" vector-effect="non-scaling-stroke" stroke-dasharray="4.3 5.3"/>
+   <circle id="landing" r="8" fill="#fff5e3" vector-effect="non-scaling-stroke"/>
+  </g>
+ </svg>
+ <div id="viewLabel">
+  <div aria-live="polite" aria-atomic="true"><span class="eyebrow" id="viewIndex"></span><span id="viewName"></span></div>
+  <div id="route" role="group" aria-label="Nearby viewpoints" hidden>
+   <button id="previousStop" aria-label="Previous view" aria-keyshortcuts="["><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M12.5 4.5 7 10l5.5 5.5"/></svg></button>
+   <button id="nextStop" aria-label="Next view" aria-keyshortcuts="]"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7.5 4.5 13 10l-5.5 5.5"/></svg></button>
+  </div>
+ </div>
+ <svg id="compass" viewBox="0 0 72 72" aria-label="North arrow">
+  <circle cx="36" cy="36" r="33" fill="#fffcf0d9"/><circle cx="36" cy="36" r="20" fill="none" stroke="#424c4366" stroke-width=".8"/>
+  <g id="north"><path d="M36 17L31.5 39L36 36L40.5 39Z" fill="#a15135"/><path d="M36 55L31.5 39L36 36L40.5 39Z" fill="#49524d"/>
+  <text id="northText" x="36" y="12" text-anchor="middle">N</text></g>
+ </svg>
+ <div id="scale"><span id="scaleLabel" class="units"></span><span id="scaleBar"></span></div>
+ <div class="actions">
+  <button hidden id="play" aria-label="Play water" title="Play water"><svg viewBox="0 0 20 20"><path id="playIcon" d="M5 3l11 7L5 17Z"/></svg></button>
+  <button id="mood" aria-keyshortcuts="T"><svg aria-hidden="true" viewBox="0 0 20 20"><path id="hourIcon"/></svg><span id="hourLabel">Late sun</span></button>
+  <button id="sun" aria-label="Sun from the southwest. Change to northwest." title="Sun from the southwest. Change to northwest."><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.6"/><path d="M10 1v2m0 14v2M1 10h2m14 0h2M3.6 3.6 5 5m10 10 1.4 1.4M3.6 16.4 5 15M15 5l1.4-1.4"/></svg><span id="bearing">SW</span></button>
+  <button id="reset" title="Reset current view (R)" aria-label="Reset current view"><svg viewBox="0 0 20 20"><path d="M5 6H1.5V2.5M2 6a8 8 0 1 1 0 8"/></svg></button>
+  <button id="expand" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 20 20"><path d="M2 7V2H7M13 2H18V7M18 13V18H13M7 18H2V13"/></svg></button>
+ </div>
+ <div id="loading" role="status">Preparing Sigiriya…</div>
+ <div hidden id="unavailable" role="status">WebGL 2 is unavailable. Open this file in a browser with hardware acceleration, or use the accompanying GLB in a 3D viewer.</div>
+ <noscript>Enable JavaScript to view the 3D study.</noscript>
+</section>
+<div class="bar">
+ <nav aria-label="Camera presets">
+  <button data-view="0">West</button><button data-view="1">Aerial</button><button data-view="2">Gallery</button><button data-view="3">Lion Gate</button><button data-view="4">Summit</button><button data-view="5">East</button><button data-view="6">Detail</button><button data-view="7">Gardens</button>
+ </nav>
+ <div class="options" role="group" aria-label="Study layers">
+  <button id="stone" aria-pressed="true" title="Switch between textured stone and clay">Stone</button>
+  <button id="guide" aria-pressed="false" title="Compare the original silhouette in the aerial and garden views">Outline</button>
+  <button id="remains" aria-pressed="true" title="Show or hide architectural features">Structures</button>
+  <button id="palace" aria-pressed="true" title="Show or hide proposed buildings">Roofs</button>
+  <button id="land" aria-pressed="true" title="Show or hide the surrounding landscape">Nature</button>
+  <button id="wire" aria-pressed="false" title="Show or hide the mesh edges">Wireframe</button>
+ </div>
+</div>
+<div class="facts">
+ <div><p id="caption" aria-live="polite"></p>
+ <p class="tips">Drag to orbit · Scroll or pinch to zoom · Right-drag to pan · 1–8 for views · [ ] for nearby views · T for light · R to reset</p></div>
+ <div id="metrics"><div class="info" id="stats"></div><div class="tips">Approximate dimensions · Interpretive buildings</div></div>
+</div>
+</main>
+<script type="application/json" id="maps">~textures~</script>
+<script>/*BUNDLE*/</script>
+</body>
+</html>

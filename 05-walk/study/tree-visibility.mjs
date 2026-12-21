@@ -1,0 +1,75 @@
+import {windRange} from './wind.mjs';
+import {DynamicDrawUsage,Frustum,Matrix4,Sphere} from 'three';
+
+// Static transforms make it possible to cache one conservative sphere per
+// plant. Draw the compacted prefix in its original order, in the same batch.
+// No geometries or materials are duplicated. The GLB keeps the full arrays.
+export function treeVisibility(root){
+  const frustum=new Frustum(),matrix=new Matrix4(),sphere=new Sphere();
+  const batches=[];
+  let phase=0,eye,near=0,reflection=false;
+  root.updateMatrixWorld(true);
+  root.traverse(obj=>{
+    if(!obj.isInstancedMesh||!obj.instanceColor)return;
+    const count=obj.count;
+    const transform=obj.instanceMatrix,colour=obj.instanceColor;
+    const matrices=transform.array.slice(),tints=colour.array.slice();
+    const active=new Int32Array(count);
+    const centres=new Float32Array(count*4);
+    if(!obj.geometry.boundingSphere)obj.geometry.computeBoundingSphere();
+    for(let i=0;i<count;i++){
+      active[i]=i;
+      obj.getMatrixAt(i,matrix);
+      matrix.premultiply(obj.matrixWorld);
+      sphere.copy(obj.geometry.boundingSphere).applyMatrix4(matrix);
+      sphere.center.toArray(centres,4*i);
+      centres[4*i+3]=sphere.radius*1.065+.04;
+    }
+    transform.setUsage(DynamicDrawUsage);
+    colour.setUsage(DynamicDrawUsage);
+
+    function select(all){
+      let end=0,dirty=false;
+      for(let i=0;i<count;i++){
+        const x=matrices[16*i+12]-eye.x,y=matrices[16*i+13]-eye.y,z=matrices[16*i+14]-eye.z;
+        const d2=x*x+y*y+z*z;
+        // A slightly different transition per root avoids a visible ring.
+        if(obj.nearForm!==undefined&&obj.nearForm!==(d2<(123+(i*17%39))**2))continue;
+        const moves=d2<windRange*windRange;
+        if((phase===1&&moves)||(phase===2&&!moves))continue;
+        if(!all){
+          // Tiny distant shrubs fall below the roughness footprint of the
+          // filtered planar image. Keep the full set in the direct view.
+          if(reflection&&centres[4*i+3]**2<(x*x+y*y+z*z)*.000062)continue;
+          sphere.center.fromArray(centres,4*i);
+          sphere.radius=centres[4*i+3];
+          if(!frustum.intersectsSphere(sphere))continue;
+        }
+        if(moves)near++;
+        if(active[end]!==i){
+          active[end]=i;
+          for(let k=0;k<16;k++)transform.array[end*16+k]=matrices[i*16+k];
+          for(let k=0;k<3;k++)colour.array[end*3+k]=tints[i*3+k];
+          dirty=true;
+        }
+        end++;
+      }
+      obj.count=end;
+      if(dirty)transform.needsUpdate=colour.needsUpdate=true;
+    }
+    batches.push({obj,select});
+  });
+  return function prepare(camera,shadows,still=false,mirror=false){
+    // A cached frame draws distant trees once. The second pass then keeps
+    // just the near crowns in each instance buffer until the viewer moves.
+    const breeze=camera.layers.isEnabled(3)&&!camera.layers.isEnabled(0);
+    if(!camera.layers.isEnabled(0)&&!breeze)return 0;
+    if(breeze&&phase===2)return near;
+    phase=still?1:breeze?2:0;reflection=mirror;
+    eye=camera.position;near=0;
+    matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(matrix);
+    for(const {obj,select} of batches)select(!phase&&shadows&&obj.castShadow);
+    return near;
+  };
+}
